@@ -1,0 +1,428 @@
+# =====================================================================
+# SRH Sanitization - Tassonomia v0.1
+# Verticale: STUDI PROFESSIONALI (commercialisti, consulenti del lavoro)
+# Stato: BOZZA TECNICA - da validare con DPO e con 2-3 professionisti
+# Licenza proposta: Apache 2.0 (come il codice)
+# =====================================================================
+#
+# Come si legge:
+#   livello   : anagrafica | identificativo | finanziario | art9 | art10 | contesto | riservato
+#   azione    : maschera -> sostituita da placeholder reversibile
+#               mantieni -> resta in chiaro (serve a Claude per ragionare)
+#   profili   : azione per ciascun profilo di lavoro (fiscale, payroll)
+#   etichette : frasi per GLiNER. La PRIMA e' la canonica (usata a inferenza);
+#               le altre sono varianti usate in training come augmentation.
+#   gen       : generatore di valori sintetici per il training (srh_gen.py)
+#   minimo    : per le categorie semantiche, lo span deve essere la parte
+#               MINIMA che rivela il dato (es. "terapia oncologica", non l'intera frase)
+#
+# Regola d'oro: per la sanitizzazione vince la RECALL. Nel dubbio si maschera,
+# e il profilo decide cosa tornare in chiaro.
+
+versione: "0.1.1"
+# NOTA SICUREZZA (v0.1.1): il modello confonde spesso categorie vicine (es. sindacato letto come riservato,
+# penale letto come disciplinare). Se una categoria "mantieni" scambiasse un dato "maschera", il dato uscirebbe.
+# Regola: dove le etichette di un span sono discordi, vince sempre "maschera". Le categorie "mantieni" restano
+# solo dove l'errore costa poco (CODICE_SDI nel payroll, POSIZIONE_PREVIDENZIALE nel fiscale).
+lingua: it
+verticale: studi_professionali
+profili: [fiscale, payroll]
+
+# ---------------------------------------------------------------------
+# 1. NUCLEO: dati identificativi (comuni a tutti i verticali)
+# ---------------------------------------------------------------------
+categorie:
+
+  - id: PERSONA
+    livello: anagrafica
+    etichette: ["persona", "nome e cognome di persona fisica", "nominativo del cliente o dipendente"]
+    definizione: Nome e/o cognome di una persona fisica (cliente, dipendente, familiare, controparte, legale rappresentante).
+    esempi_si: ["Giulia De Luca", "il sig. Rossi", "Mario Rossi, legale rappresentante", "la dipendente Bianchi"]
+    esempi_no: ["il Fisco", "il Presidente della Repubblica", "Excel", "Mario Draghi (citato come figura pubblica in un testo normativo)"]
+    note: Gli stessi individui con forme diverse (Mario Rossi / il Rossi / M. Rossi) ricevono lo stesso placeholder (coreferenza nel vault). I professionisti dello studio (firmatari) sono da decidere con il DPO.
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: persona
+    base_normativa: "GDPR art. 4(1)"
+
+  - id: CODICE_FISCALE
+    livello: identificativo
+    etichette: ["codice fiscale", "codice fiscale di persona fisica", "CF del contribuente"]
+    definizione: Codice fiscale alfanumerico di 16 caratteri (anche in minuscolo o con omocodia) o numerico di 11 cifre per le societa'.
+    esempi_si: ["RSSMRA71C12E715S", "rssmra71c12e715s", "CF 01234567890"]
+    esempi_no: ["la dicitura 'codice fiscale' senza valore", "codice tributo 1001"]
+    regola: regex + checksum (srh_core); GLiNER serve da rete di sicurezza per formati sporchi (spazi, OCR)
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: cf
+    base_normativa: "GDPR art. 4(1)"
+
+  - id: PARTITA_IVA
+    livello: identificativo
+    etichette: ["partita IVA", "numero di partita IVA", "P.IVA"]
+    definizione: Partita IVA di 11 cifre (con o senza prefisso IT).
+    esempi_si: ["P.IVA 01234567897", "IT01234567897"]
+    esempi_no: ["aliquota IVA 22%", "regime IVA ordinario"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: piva
+
+  - id: DATA_NASCITA
+    livello: anagrafica
+    etichette: ["data di nascita", "nato il", "data di nascita del lavoratore"]
+    definizione: Data di nascita di una persona fisica.
+    esempi_si: ["nato il 12/03/1971", "12 marzo 1971 (data di nascita)"]
+    esempi_no: ["data di costituzione della societa'", "scadenza 30/06/2026"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: data_nascita
+
+  - id: LUOGO_NASCITA
+    livello: anagrafica
+    etichette: ["luogo di nascita", "comune di nascita", "nato a"]
+    definizione: Comune o stato di nascita di una persona fisica.
+    esempi_si: ["nato a Pistoia", "nata a Tirana (AL)"]
+    esempi_no: ["sede legale a Pistoia"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: comune
+
+  - id: INDIRIZZO
+    livello: anagrafica
+    etichette: ["indirizzo", "indirizzo di residenza o domicilio", "sede legale o operativa"]
+    definizione: Indirizzo completo o parziale di persona fisica o sede di impresa (via, civico, CAP, comune).
+    esempi_si: ["via Roma 12, 51100 Pistoia", "residente in Via dei Mille 4/B", "sede legale in Corso Italia 7, Milano"]
+    esempi_no: ["a Milano (citta' generica senza riferimento a persona)", "via Crucis"]
+    note: Il solo comune in un contesto generico (es. "tribunale di Milano") non si maschera.
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: indirizzo
+
+  - id: EMAIL
+    livello: identificativo
+    etichette: ["indirizzo email", "email", "casella di posta elettronica"]
+    definizione: Indirizzo di posta elettronica ordinaria.
+    esempi_si: ["mario.rossi@gmail.com"]
+    esempi_no: ["la dicitura 'inviare via email'"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: email
+
+  - id: PEC
+    livello: identificativo
+    etichette: ["indirizzo PEC", "posta elettronica certificata", "PEC"]
+    definizione: Indirizzo di posta elettronica certificata.
+    esempi_si: ["rossisrl@pec.it", "studio.bianchi@legalmail.it"]
+    esempi_no: ["la dicitura 'inviare a mezzo PEC'"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: pec
+
+  - id: TELEFONO
+    livello: identificativo
+    etichette: ["numero di telefono", "recapito telefonico", "cellulare"]
+    definizione: Numero di telefono fisso o mobile.
+    esempi_si: ["+39 333 1234567", "0573 123456"]
+    esempi_no: ["l'abbreviazione 'cell.' senza numero", "numero verde senza riferimento a persona"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: telefono
+
+  - id: DOCUMENTO_IDENTITA
+    livello: identificativo
+    etichette: ["numero di documento di identita'", "numero carta d'identita' o passaporto", "numero di patente"]
+    definizione: Numero di carta d'identita', passaporto, patente o permesso di soggiorno.
+    esempi_si: ["CA12345AB", "passaporto YA1234567", "patente U1H12345A"]
+    esempi_no: ["la dicitura 'allegare documento di identita''"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: documento
+
+  - id: IBAN
+    livello: finanziario
+    etichette: ["IBAN", "coordinate bancarie", "numero di conto corrente"]
+    definizione: IBAN o altro numero di conto corrente (anche con spazi).
+    esempi_si: ["IT60 X054 2811 1010 0000 0123 456"]
+    esempi_no: ["la dicitura 'bonifico bancario'"]
+    regola: regex + checksum mod 97
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: iban
+
+  - id: NUMERO_CARTA
+    livello: finanziario
+    etichette: ["numero di carta di pagamento", "numero di carta di credito"]
+    definizione: PAN di carta di credito/debito.
+    esempi_si: ["4532 0151 1283 0366"]
+    esempi_no: ["la dicitura 'pagamento con carta'"]
+    regola: regex + Luhn
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: carta
+
+  - id: TARGA
+    livello: identificativo
+    etichette: ["targa del veicolo", "targa"]
+    definizione: Targa di veicolo (rilevante per auto aziendali, fringe benefit, leasing).
+    esempi_si: ["FG123AB", "targa EY 456 ZK"]
+    esempi_no: ["la dicitura 'targa del veicolo' senza valore"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: targa
+
+  - id: ORGANIZZAZIONE
+    livello: anagrafica
+    etichette: ["ragione sociale", "societa' o impresa privata", "denominazione del cliente o del fornitore"]
+    definizione: Denominazione di impresa, studio o ente PRIVATO (cliente, fornitore, controparte, datore di lavoro).
+    esempi_si: ["Fratelli Bianchi snc", "Officine Rossi S.r.l.", "Gamma Trasporti SpA"]
+    esempi_no: ["Agenzia delle Entrate", "INPS", "Tribunale di Lucca", "Ministero dell'Economia"]
+    note: Gli enti pubblici sono nella lista da_non_mascherare. Gli studi professionali che usano lo strumento sono da configurare per cliente.
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: azienda
+
+  - id: REA_ISCRIZIONE
+    livello: identificativo
+    etichette: ["numero REA", "numero di iscrizione al registro imprese"]
+    definizione: Numero REA o di iscrizione al Registro Imprese / Albo.
+    esempi_si: ["REA PT-123456", "iscritta al Registro Imprese di Prato n. 0123456789"]
+    esempi_no: ["la dicitura 'visura camerale'"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: rea
+
+  - id: CODICE_SDI
+    livello: identificativo
+    etichette: ["codice destinatario SDI", "codice univoco fatturazione elettronica"]
+    definizione: Codice destinatario (7 caratteri) per fatture elettroniche.
+    esempi_si: ["codice destinatario M5UXCR1", "SDI: KRRH6B9"]
+    esempi_no: ["la dicitura 'fattura elettronica'"]
+    profili: {fiscale: maschera, payroll: mantieni}
+    gen: sdi
+
+  - id: DATI_CATASTALI
+    livello: identificativo
+    etichette: ["dati catastali dell'immobile", "foglio particella subalterno", "identificativo catastale"]
+    definizione: Estremi catastali che identificano un immobile (foglio, particella, subalterno, categoria con rendita).
+    esempi_si: ["foglio 11, particella 566, sub 10", "Fg. 32 Part. 118 Sub. 4"]
+    esempi_no: ["la dicitura 'visura catastale'", "categoria A/2 senza altri estremi"]
+    minimo: includere foglio+particella+subalterno come un unico span
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: catasto
+
+  - id: PROTOCOLLO_PRATICA
+    livello: identificativo
+    etichette: ["numero di protocollo della pratica", "protocollo telematico di invio", "numero cartella o avviso"]
+    definizione: Identificativi di pratiche, invii telematici, cartelle, avvisi, ricevute (protocolli Entratel, numero cartella, atto, F24).
+    esempi_si: ["protocollo telematico 19071234567890123-000001", "cartella n. 07120240012345678", "avviso di accertamento TF3 01234/2024"]
+    esempi_no: ["codice tributo 1001", "articolo 36-bis DPR 600/73"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: protocollo
+
+  - id: POSIZIONE_PREVIDENZIALE
+    livello: identificativo
+    etichette: ["matricola INPS", "posizione assicurativa INAIL", "matricola dipendente"]
+    definizione: Matricola INPS azienda, posizione INAIL (PAT), matricola del dipendente, numero di tessera sanitaria.
+    esempi_si: ["matricola INPS 4501234567", "PAT INAIL 12345678", "matricola dip. 004512"]
+    esempi_no: ["la dicitura 'DM10'"]
+    profili: {fiscale: mantieni, payroll: maschera}
+    gen: matricola
+
+# ---------------------------------------------------------------------
+# 2. DATI FINANZIARI E PATRIMONIALI (dipendono dal profilo)
+# ---------------------------------------------------------------------
+
+  - id: RETRIBUZIONE
+    livello: finanziario
+    etichette: ["retribuzione del dipendente", "stipendio lordo o netto del lavoratore", "importo del cedolino"]
+    definizione: Retribuzione, stipendio, premi, TFR o altri compensi riferiti a un lavoratore identificabile.
+    esempi_si: ["RAL di 38.500 euro", "stipendio netto di 1.850 euro mensili", "superminimo di 200 euro"]
+    esempi_no: ["il minimo tabellare previsto dal CCNL (valore generale)", "aliquota IRPEF 23%"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: importo_retribuzione
+
+  - id: REDDITO_PATRIMONIO
+    livello: finanziario
+    etichette: ["reddito del contribuente", "patrimonio o saldo di conto", "imposta dovuta dal contribuente"]
+    definizione: Reddito complessivo, imponibile, imposte dovute, saldi di conto, valore di immobili o partecipazioni di un soggetto identificabile.
+    esempi_si: ["reddito complessivo di 52.300 euro", "saldo del conto di 120.000 euro", "imposta a debito di 3.400 euro"]
+    esempi_no: ["soglia di 28.000 euro per l'aliquota (norma)", "limite di 5.000 euro di legge"]
+    note: Gli importi generici (fatture, F24, imposte di un'impresa) sono di default "mantieni" tramite la categoria IMPORTO; il DPO decide per persone fisiche.
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: importo_reddito
+
+  - id: DEBITO_PIGNORAMENTO
+    livello: contesto
+    etichette: ["pignoramento o cessione del quinto", "debito o esposizione debitoria", "trattenuta per pignoramento"]
+    definizione: "Situazioni debitorie di una persona: pignoramento dello stipendio, cessione del quinto, delegazione di pagamento, cartelle esattoriali non pagate, protesti."
+    esempi_si: ["pignoramento del quinto", "cessione del quinto dello stipendio", "debito verso l'Agenzia Riscossione"]
+    esempi_no: ["la normativa sul pignoramento (art. 545 c.p.c.)"]
+    minimo: lo span e' il tipo di situazione, non l'importo (l'importo e' RETRIBUZIONE/REDDITO)
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_debito
+    base_normativa: "Rischio indiretto (dato sulla solvibilita'); da valutare dal DPO"
+
+  - id: SITUAZIONE_FAMILIARE
+    livello: contesto
+    etichette: ["situazione familiare", "assegno di mantenimento o separazione", "familiari a carico"]
+    definizione: Separazione, divorzio, assegno di mantenimento, affidamento, figli o familiari a carico, stato di famiglia, successioni ed eredita'.
+    esempi_si: ["assegno di mantenimento per i figli", "separato dal 2022", "due figli a carico", "eredita' della madre"]
+    esempi_no: ["coniugato (stato civile generico in una norma)", "detrazioni per familiari a carico (testo normativo)"]
+    note: Lo stato civile semplice (celibe/coniugato) e' mascherato nel profilo payroll e mantenuto nel profilo fiscale generico, da confermare con DPO. Il nome dei familiari e' PERSONA.
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_famiglia
+
+# ---------------------------------------------------------------------
+# 3. CATEGORIE PARTICOLARI - GDPR art. 9
+# ---------------------------------------------------------------------
+
+  - id: SALUTE
+    livello: art9
+    etichette: ["dato sulla salute", "malattia o terapia medica", "infortunio o assenza per malattia"]
+    definizione: Diagnosi, malattie, terapie, ricoveri, visite specialistiche, infortuni, certificati di malattia, gravidanza e maternita' con riferimento sanitario, spese mediche rilevanti.
+    esempi_si: ["terapia oncologica", "visite cardiologiche", "ricovero presso l'Ospedale San Luca", "infortunio sul lavoro", "certificato di malattia", "gravidanza a rischio", "spese mediche detraibili"]
+    esempi_no: ["la normativa sulla malattia (art. 2110 c.c.)", "il medico competente (ruolo, senza riferimento a un caso)", "Ospedale San Luca come indirizzo di sede"]
+    minimo: "span MINIMO: 'terapia oncologica', non 'ha iniziato una terapia oncologica presso'"
+    note: L'ospedale non e' di per se' un dato sensibile, ma insieme a una persona rivela un ricovero. Se la frase contiene un evento sanitario, si maschera l'evento.
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_salute
+    base_normativa: "GDPR art. 9(1); D.Lgs. 196/2003 art. 2-septies"
+
+  - id: INVALIDITA_DISABILITA
+    livello: art9
+    etichette: ["invalidita' o disabilita'", "permessi legge 104", "percentuale di invalidita' civile"]
+    definizione: Riconoscimento di invalidita', disabilita', legge 104/92 (propria o per assistere un familiare), collocamento mirato, categorie protette.
+    esempi_si: ["legge 104 art. 3 comma 3", "invalidita' civile al 75%", "lavoratore appartenente alle categorie protette", "permessi 104 per assistenza alla madre"]
+    esempi_no: ["la normativa sulla legge 104 in generale", "obblighi di assunzione di legge 68/99 (norma)"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_invalidita
+    base_normativa: "GDPR art. 9(1)"
+
+  - id: SINDACATO
+    livello: art9
+    etichette: ["iscrizione a un sindacato", "trattenuta sindacale", "organizzazione sindacale"]
+    definizione: Appartenenza o delega a un sindacato, trattenuta sindacale in busta paga, cariche sindacali, RSA/RSU quando riferite a una persona.
+    esempi_si: ["tessera FIOM", "trattenuta sindacale CGIL", "delegato RSU UIL", "iscritto alla CISL", "RSA aziendale", "assemblea sindacale aziendale"]
+    esempi_no: ["il contratto collettivo nazionale", "le relazioni sindacali (nozione generale)", "sindacato dei bancari come tema di una norma"]
+    minimo: "span MINIMO: la sigla ('CGIL') o 'tessera sindacale', non l'intera frase"
+    dizionario: [CGIL, CISL, UIL, UGL, USB, COBAS, CISAL, CONFSAL, FIOM, FIM, UILM, FILCAMS, FISASCAT, UILTuCS, FILT, FIT, UILTRASPORTI, FLC, FP, UILPA, SPI, FNP, FIBA, FABI, FISAC, UILCA, CUB, SGB, USI, FILLEA, FENEAL, FILCA, FLAI, FAI, UILA, SLC, FISTEL, UILCOM]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_sindacato
+    base_normativa: "GDPR art. 9(1)"
+
+  - id: OPINIONE_POLITICA
+    livello: art9
+    etichette: ["opinione o appartenenza politica", "partito politico", "carica politica o elettiva"]
+    definizione: Iscrizione a partiti o movimenti, candidature, cariche elettive, contributi a partiti (2 per mille), indennita' di carica quando rivelano l'orientamento di una persona.
+    esempi_si: ["Partito Democratico", "iscritto alla Lega", "consigliere comunale per Fratelli d'Italia", "2 per mille a favore di Azione", "candidato alle elezioni regionali"]
+    esempi_no: ["la normativa elettorale", "il Governo", "il Parlamento", "partito (nel senso di 'parte' in un contratto)"]
+    dizionario: ["Partito Democratico", PD, "Movimento 5 Stelle", M5S, "Fratelli d'Italia", FdI, Lega, "Forza Italia", "Alleanza Verdi e Sinistra", AVS, "Azione", "Italia Viva", "+Europa", "Noi Moderati", "Partito Comunista", "Rifondazione Comunista", "CasaPound", "Forza Nuova", "Sinistra Italiana"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_politica
+    base_normativa: "GDPR art. 9(1)"
+
+  - id: CONVINZIONE_RELIGIOSA
+    livello: art9
+    etichette: ["convinzione religiosa o filosofica", "confessione religiosa", "destinazione dell'otto per mille"]
+    definizione: Appartenenza o pratica religiosa, scelta dell'8 per mille a favore di una confessione, contributi a enti di culto, festivita' religiose richieste, ministro di culto.
+    esempi_si: ["8 per mille alla Chiesa Valdese", "festivita' ebraiche", "contributo alla comunita' islamica", "pastore della chiesa avventista"]
+    esempi_no: ["Natale (festivita' del calendario aziendale)", "8 per mille a favore dello Stato", "la parrocchia come indirizzo di sede"]
+    note: La scelta "Stato" nell'8x1000 NON e' una convinzione religiosa. Per la Chiesa cattolica la scelta rivela comunque l'orientamento ed e' da mascherare. Elenco confessioni da aggiornare ogni anno.
+    dizionario: ["Chiesa cattolica", "Chiesa Valdese", "Chiesa evangelica luterana", "Assemblee di Dio in Italia", "Unione Chiese cristiane avventiste", "Unione Comunita' Ebraiche Italiane", "Sacra Arcidiocesi ortodossa", "Chiesa apostolica in Italia", "Unione Buddhista Italiana", "Unione Induista Italiana", "UCEBI", "comunita' islamica"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_religione
+    base_normativa: "GDPR art. 9(1)"
+
+  - id: ORIGINE_ETNICA
+    livello: art9
+    etichette: ["origine razziale o etnica", "appartenenza a minoranza etnica"]
+    definizione: Riferimenti espliciti a origine razziale o etnica. La sola cittadinanza o nazionalita' NON e' origine etnica, ma e' trattata con attenzione (permesso di soggiorno, status di rifugiato).
+    esempi_si: ["di etnia rom", "appartenente alla minoranza sinti"]
+    esempi_no: ["cittadino italiano", "lavoratore extracomunitario (categoria normativa)"]
+    note: Categoria rara in questo verticale. Si tiene per completezza del GDPR. Cittadinanza e permesso di soggiorno vanno nel profilo con DOCUMENTO_IDENTITA e si rimanda al DPO.
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_etnica
+    base_normativa: "GDPR art. 9(1)"
+
+  - id: ORIENTAMENTO_SESSUALE
+    livello: art9
+    etichette: ["orientamento sessuale o vita sessuale", "unione civile o rettificazione di sesso"]
+    definizione: Orientamento o vita sessuale espliciti; unione civile, convivenza di fatto con persona dello stesso sesso, rettificazione di attribuzione di sesso, quando riferiti a una persona.
+    esempi_si: ["unione civile con il sig. Bianchi", "rettifica dell'attribuzione di sesso", "convivente dello stesso sesso"]
+    esempi_no: ["la normativa sulle unioni civili (L. 76/2016)", "coniugato"]
+    note: Categoria delicata; uno stato civile "unito civilmente" e' trattato dal DPO come potenzialmente rivelatore. Nel dubbio maschera.
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_orientamento
+    base_normativa: "GDPR art. 9(1)"
+
+  - id: DATI_BIOMETRICI_GENETICI
+    livello: art9
+    etichette: ["dato biometrico o genetico", "impronta digitale o riconoscimento facciale"]
+    definizione: Dati biometrici usati per identificare (rilevazione presenze con impronta o volto), dati genetici.
+    esempi_si: ["rilevazione presenze con impronta digitale", "riconoscimento facciale in ingresso", "test genetico"]
+    esempi_no: ["badge magnetico", "timbratura con codice"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_biometrico
+    base_normativa: "GDPR art. 9(1)"
+
+# ---------------------------------------------------------------------
+# 4. REATI E PROCEDIMENTI - GDPR art. 10 e contesto giudiziale/disciplinare
+# ---------------------------------------------------------------------
+
+  - id: PROCEDIMENTO_PENALE
+    livello: art10
+    etichette: ["condanna o procedimento penale", "reato o carichi pendenti", "casellario giudiziale"]
+    definizione: Condanne, imputazioni, indagini, patteggiamenti, carichi pendenti, misure cautelari, precedenti penali, reati tributari contestati a una persona.
+    esempi_si: ["condannato per bancarotta fraudolenta", "indagato per evasione fiscale", "sentenza di patteggiamento", "procedimento penale in corso", "misura cautelare personale", "imputazioni per reati economici"]
+    nota_confine: "Misure cautelari, patteggiamenti, imputazioni sono PENALE, mai DISCIPLINARE. Il disciplinare e' del rapporto di lavoro."
+    esempi_no: ["art. 2621 c.c. (false comunicazioni sociali) in un testo normativo", "il reato di evasione (definizione astratta)"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_penale
+    base_normativa: "GDPR art. 10; D.Lgs. 196/2003 art. 2-octies"
+
+  - id: CONTENZIOSO
+    livello: contesto
+    etichette: ["contenzioso o causa giudiziale", "ricorso o sentenza", "procedimento civile tributario o del lavoro"]
+    definizione: Cause civili, tributarie e del lavoro, ricorsi, sentenze, decreti ingiuntivi, accertamenti con adesione, conciliazioni, contenziosi con l'Agenzia delle Entrate o con ex dipendenti.
+    esempi_si: ["causa di lavoro contro l'ex dipendente", "ricorso alla Corte di Giustizia Tributaria", "sentenza del Tribunale di Lucca n. 450/2023", "decreto ingiuntivo"]
+    esempi_no: ["il processo tributario (nozione generale)", "Tribunale di Lucca come ente senza vicenda"]
+    note: Il tribunale (ente pubblico) resta in chiaro; si maschera la vicenda e gli estremi (numero di sentenza e RG sono PROTOCOLLO_PRATICA).
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_contenzioso
+
+  - id: PROCEDURA_CONCORSUALE
+    livello: contesto
+    etichette: ["procedura concorsuale o crisi d'impresa", "liquidazione giudiziale o concordato", "composizione negoziata della crisi"]
+    definizione: Fallimento, liquidazione giudiziale, concordato preventivo, accordi di ristrutturazione, composizione negoziata, sovraindebitamento, liquidazione controllata di un soggetto identificabile.
+    esempi_si: ["liquidazione giudiziale della Rossi srl", "concordato preventivo", "composizione negoziata della crisi", "sovraindebitamento"]
+    esempi_no: ["il Codice della crisi d'impresa (nome della norma)", "le procedure concorsuali (nozione generale)"]
+    profili: {fiscale: maschera, payroll: maschera}
+    gen: frase_concorsuale
+
+  - id: PROVVEDIMENTO_DISCIPLINARE
+    livello: contesto
+    etichette: ["provvedimento disciplinare", "licenziamento o sanzione disciplinare", "contestazione disciplinare"]
+    definizione: Contestazioni disciplinari, sospensioni, licenziamenti (per giusta causa, giustificato motivo, disciplinari), dimissioni per giusta causa, mobbing e vertenze con il lavoratore.
+    esempi_si: ["contestazione disciplinare del 12 maggio", "licenziamento per giusta causa", "sospensione di tre giorni", "dimissioni per giusta causa"]
+    esempi_no: ["procedura di licenziamento collettivo come normativa", "regolamento disciplinare aziendale (documento generale)"]
+    profili: {fiscale: maschera, payroll: maschera}   # v0.1.1: era mantieni nel fiscale
+    gen: frase_disciplinare
+
+# ---------------------------------------------------------------------
+# 5. RISERVATEZZA AZIENDALE (non dati personali, ma segreti commerciali)
+# ---------------------------------------------------------------------
+
+  - id: RISERVATO_AZIENDALE
+    livello: riservato
+    etichette: ["informazione riservata aziendale", "operazione straordinaria non pubblica", "marginalita' o prezzi riservati"]
+    definizione: "Informazioni economico-strategiche non pubbliche di un cliente: operazioni straordinarie in corso (acquisizioni, cessioni, fusioni, due diligence), piani industriali, marginalita', prezzi e sconti riservati, clienti/fornitori chiave, know-how."
+    esempi_si: ["trattativa riservata per la cessione del ramo d'azienda", "marginalita' del 31% sulla linea B", "due diligence in corso", "sconto riservato al cliente Gamma"]
+    esempi_no: ["le fusioni come istituto giuridico", "il bilancio depositato in Camera di Commercio (dato pubblico)"]
+    note: Categoria opzionale, attiva solo con il pacchetto 'riservatezza aziendale'. Non ha base GDPR; riguarda segreto commerciale (D.Lgs. 63/2018) e obblighi di riservatezza dello studio.
+    profili: {fiscale: maschera, payroll: maschera}   # v0.1.1: era mantieni; in dubbio si maschera (vedi nota sicurezza)
+    gen: frase_riservato
+
+# ---------------------------------------------------------------------
+# 6. DEFAULT "MANTIENI" (serve a Claude per ragionare, non si maschera)
+# ---------------------------------------------------------------------
+da_non_mascherare:
+  - id: ENTE_PUBBLICO
+    descrizione: Pubbliche amministrazioni e autorita'.
+    pattern: "agenzia delle entrate(-riscossione)?, agenzia del demanio, agenzia delle dogane, INPS, INAIL, ministero, tribunale, corte di giustizia tributaria, guardia di finanza, camera di commercio, comune di, regione, prefettura, questura, ispettorato del lavoro, garante per la protezione dei dati, banca d'Italia, consob"
+  - id: NORMA
+    descrizione: Riferimenti normativi, codici tributo, codici ATECO, aliquote, scadenze di legge.
+    esempi: ["art. 2358 c.c.", "DPR 917/86 (TUIR)", "codice tributo 1001", "ATECO 62.01", "aliquota IRES 24%"]
+  - id: CONTRATTI_COLLETTIVI
+    descrizione: Nomi di CCNL, livelli e qualifiche.
+    esempi: ["CCNL Commercio", "livello 4", "quadro", "impiegato"]
+  - id: IMPORTO_GENERICO
+    descrizione: Importi di fatture, F24, tributi di imprese, quando non riferiti a retribuzioni o redditi di una persona. Il profilo li lascia in chiaro per i calcoli.
+  - id: DATA_GENERICA
+    descrizione: Date di scadenze, periodi d'imposta, anni.
+  - id: PERIODO_IMPOSTA
+    descrizione: Anni e periodi (2024, primo trimestre, mese di marzo).

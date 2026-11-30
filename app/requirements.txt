@@ -1,0 +1,4 @@
+# L'app usa solo la libreria standard. Per i modelli SRH servono (gia' presenti sulla Spark):
+#   torch, gliner, transformers, pyyaml, accelerate
+# Facoltativo per PDF senza poppler:
+#   pypdf

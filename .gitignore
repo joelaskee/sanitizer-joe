@@ -1,0 +1,17 @@
+# ambienti e cache
+.venv/
+__pycache__/
+*.pyc
+# modelli e dati: troppo grandi o sensibili per il repository
+models/
+runs/
+data/
+*.tar.gz
+*.safetensors
+*.bin
+# configurazione locale e dati di lavoro
+omissis.env
+*.omissis
+vaults/
+.omissis/
+.DS_Store
