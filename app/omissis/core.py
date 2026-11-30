@@ -249,6 +249,9 @@ def llm_semantic(base_url, model, api_key="none", timeout=180, max_chars=6000):
 DIGIT_REQUIRED = {"TELEFONO", "CF", "PIVA", "IBAN", "CAP", "TARGA", "DOC_ID", "CATASTO", "ID_NUMERICO"}
 PUBLIC_BODY = re.compile(r"^(agenzia delle entrate|agenzia del demanio|agenzia delle dogane|inps|inail|ministero|tribunale|"
                          r"guardia di finanza|camera di commercio|comune di|direzione provinciale|prefettura|questura|ispettorato)\b", re.I)
+RE_FIELD_LABEL = re.compile(r"(?:indirizzo(?:\s+di)?\s+residenza|comune\s+(?:di\s+)?(?:residenza|nascita|emissione)|luogo\s+(?:di\s+)?nascita|"
+                            r"data\s+(?:di\s+)?nascita|residenza|domicilio|indirizzo|sede\s+legale|sede|nato\s+a|nata\s+a|"
+                            r"cognome|nome|cap)\b\s*[:\-]?\s+", re.I)
 RE_SALUTATION = re.compile(r"^(spett\.?\s?le|egr\.?|gent\.?mo|gentile)\s+", re.I)
 STOP = {"iva", "piva", "iban", "cf", "cod", "fisc", "spett", "spettle", "sig", "sigra", "dott", "dr", "via", "euro", "eur"}
 RE_YEAR = re.compile(r"^(19|20)\d{2}$")
@@ -283,8 +286,9 @@ def clean_spans(text, spans):
             m = RE_SALUTATION.match(text[s:e])
             if m:
                 s += m.end()
-        if sp.label == "INDIRIZZO":
-            m = re.match(r"(residenza|domicilio|indirizzo|sede legale|sede)\b[:\s]+", text[s:e], re.I)
+        if sp.source != "regex":
+            # etichette di campo finite dentro lo span (report a colonne): "Residenza   AVOLA", "Comune di nascita: NOTO"
+            m = RE_FIELD_LABEL.match(text[s:e])
             if m and e - s > m.end():
                 s += m.end()
         frag = text[s:e]
@@ -401,7 +405,7 @@ def anonymize(text, spans, vault, keep=frozenset({"IMPORTO"})):
     todo = [sp for sp in sorted(spans, key=lambda x: x.start) if sp.label not in keep]
     def val(sp):
         v = text[sp.start:sp.end]
-        return re.sub(r"\s+", " ", v) if sp.label in ("PERSONA", "INDIRIZZO", "ORG") else v   # niente spazi da impaginazione a colonne
+        return re.sub(r"\s{2,}", " ", v).strip() if "  " in v or "\n" in v else v   # niente spazi da impaginazione a colonne
     reps = [(sp.start, sp.end, vault.placeholder(sp.label, val(sp))) for sp in todo]   # numeri in ordine di apparizione
     for st, en, ph in reversed(reps):
         text = text[:st] + ph + text[en:]
