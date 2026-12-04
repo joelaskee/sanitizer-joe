@@ -101,7 +101,9 @@ $("go").onclick=async()=>{
   const j=await post("api/sanitizza",body,h);setSess(j.sessione,j.scade);
   $("res").hidden=false;$("out").value=j.testo;$("msg1").textContent="";
   $("info").textContent=j.entita.length+" elementi mascherati · livelli: regex"+(j.livelli.srh?" + SRH":"")+(j.livelli.qwen?" + Qwen":"");
-  $("fughe").hidden=!j.fughe.length;if(j.fughe.length)$("fughe").innerHTML="<b>Attenzione, possibili fughe:</b> "+j.fughe.map(esc).join(", ");
+  const w=[];if(!j.livelli.srh)w.push("<b>Attenzione:</b> modelli SRH non attivi, sono state applicate solo le regole (codici, IBAN, e-mail…): nomi, indirizzi e dati sanitari NON sono stati cercati.");
+  if(j.fughe.length)w.push("<b>Attenzione, possibili fughe:</b> "+j.fughe.map(esc).join(", "));
+  $("fughe").hidden=!w.length;$("fughe").innerHTML=w.join("<br>");
   $("tab").innerHTML="<tr><th>Tipo</th><th>Livello</th><th>Punteggio</th><th>Testo originale</th></tr>"+j.entita.map(e=>`<tr><td>${esc(e.label)}</td><td><span class="tag">${esc(e.fonte)}</span></td><td>${e.score}</td><td>${esc(e.testo)}</td></tr>`).join("");
  }catch(e){$("msg1").innerHTML='<span class="err">'+esc(e.message)+'</span>'}
  $("go").disabled=false};

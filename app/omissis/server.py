@@ -163,6 +163,9 @@ class H(BaseHTTPRequestHandler):
 
     # --- 1. sanitizzazione: crea o continua la sessione
     def sanitizza(self, raw):
+        if STATE["cfg"].get("srh") and STATE["srh"] is None:
+            # mai sanitizzare con le sole regex se i modelli sono previsti ma non ancora pronti (o in errore)
+            raise ValueError(f"Modelli SRH non pronti ({STATE['status']}): nessun documento elaborato. Riprova tra qualche secondo.")
         text = text_from_request(self, raw)
         if not text.strip():
             raise ValueError("Nessun testo trovato nel documento.")
