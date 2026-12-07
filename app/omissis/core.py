@@ -154,6 +154,8 @@ def srh_detector(models, tax_path, threshold=0.4, profile="fiscale", device="aut
     loaded = []
     for m in models:
         g = GLiNER.from_pretrained(m)
+        if not (device or "").startswith("cuda"):
+            g = g.float()        # pesi salvati in fp16 per il download: su CPU/MPS si calcola in fp32
         if device and device != "auto":
             g.to(device)
         loaded.append(g)

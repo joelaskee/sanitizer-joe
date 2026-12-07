@@ -33,3 +33,10 @@ Parametri usati: base `urchade/gliner_multi-v2.1`, lr 5e-6 (altri strati 1e-5), 
 
 Unione v0.2 + v0.3: 94,4% a soglia 0.5, 95,7% a 0.4, 97,1% a 0.3 (dati di valutazione sintetici, 2.000 documenti).
 I dati di addestramento sono generati solo con Qwen (Apache 2.0) sull'infrastruttura SRH.
+
+## Modelli per l'app (download al primo avvio)
+`pack_models.py` converte i modelli in fp16, aggiunge configurazione e tokenizer del modello di base per l'uso offline,
+verifica il caricamento senza rete e crea gli archivi (`srh-v0.2.tar`, `srh-v0.3.tar`, `hf-base.tar`) più il manifest
+`models.json`. Gli archivi vanno nel rilascio del repository privato dei modelli; l'app li scarica con un token in sola
+lettura limitato a quel repository (`app/omissis/models_dl.py`), ne verifica l'impronta SHA-256 e li installa in
+`~/Library/Application Support/Omissis/models`. Senza rete: archivi nella cartella `~/Downloads/omissis-modelli`.

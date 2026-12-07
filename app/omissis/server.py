@@ -73,8 +73,36 @@ def expires(sid):
 
 
 # ------------------------------------------------------------- modelli
+def default_models_dir():
+    mac = Path.home() / "Library" / "Application Support"
+    return (mac / "Omissis" / "models") if mac.exists() else (Path.home() / ".omissis" / "models")
+
+
+def fetch_models(cfg):
+    """Modelli non indicati ma manifest presente (app per Mac): scarica al primo avvio, poi usa la copia locale."""
+    from . import models_dl
+    mpath = Path(cfg["manifest"])
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    tok = os.environ.get("OMISSIS_MODELS_TOKEN", "")
+    tfile = mpath.with_name("models_token")
+    if not tok and tfile.exists():
+        tok = tfile.read_text().strip()
+    dest = Path(os.environ.get("OMISSIS_MODELS_DIR", default_models_dir()))
+    local = os.environ.get("OMISSIS_MODELS_LOCAL") or str(Path.home() / "Downloads" / "omissis-modelli")
+
+    def say(t):
+        STATE["status"] = t
+    models_dl.ensure_models(dest, manifest, tok, say, local if Path(local).is_dir() else None)
+    os.environ["HF_HUB_CACHE"] = str(dest / manifest.get("hf_cache", "hf-cache"))
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    cfg["srh"] = "+".join(str(dest / m) for m in manifest["models"])
+
+
 def load_models(cfg):
     try:
+        if cfg.get("manifest") and not cfg.get("srh_paths_given"):
+            fetch_models(cfg)
         if cfg.get("srh"):
             STATE["status"] = "carico i modelli SRH"
             STATE["srh"] = core.srh_detector(cfg["srh"].split("+"), cfg["tax"], cfg["threshold"], cfg["profile"], cfg["device"])
@@ -223,12 +251,17 @@ def main(argv=None):
     ap.add_argument("--device", default="auto", help="auto | cpu | cuda | mps")
     ap.add_argument("--semantic-url", default=os.environ.get("OMISSIS_QWEN_URL", ""))
     ap.add_argument("--semantic-model", default=os.environ.get("OMISSIS_QWEN_MODEL", ""))
+    ap.add_argument("--models-manifest", default=os.environ.get("OMISSIS_MODELS_MANIFEST", ""),
+                    help="models.json: scarica i modelli SRH al primo avvio se --srh non e' indicato")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args(argv)
 
     STATE["cfg"] = {"srh": a.srh, "tax": a.tax, "threshold": a.threshold, "profile": a.profile, "device": a.device,
-                    "semantic_url": a.semantic_url, "semantic_model": a.semantic_model}
+                    "semantic_url": a.semantic_url, "semantic_model": a.semantic_model,
+                    "manifest": a.models_manifest, "srh_paths_given": bool(a.srh)}
+    if a.models_manifest and not a.srh:
+        STATE["cfg"]["srh"] = "(da scaricare)"      # finche' i modelli non ci sono, niente sanitizzazione con le sole regole
     # chiave della pagina stabile tra i riavvii (le schede aperte continuano a funzionare)
     tok_file = Path(os.environ.get("OMISSIS_TOKEN_FILE", Path.home() / ".omissis" / "token"))
     try:
@@ -246,7 +279,7 @@ def main(argv=None):
     H.token, H.port = tok, a.port
     threading.Thread(target=load_models, args=(STATE["cfg"],), daemon=True).start()
     threading.Thread(target=purger, daemon=True).start()
-    if not a.srh:
+    if not a.srh and not a.models_manifest:
         STATE["status"] = "pronto (solo regex: nessun modello SRH indicato)"
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
     url = f"http://127.0.0.1:{a.port}/"
