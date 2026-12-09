@@ -74,11 +74,21 @@ def _download(asset_id, out, size, manifest, token, progress):
 
 
 def _extract(archive, dest):
+    """Estrazione sicura: niente percorsi assoluti o con '..', link simbolici solo verso file dentro dest
+    (la cache di Hugging Face usa link relativi snapshots -> blobs)."""
+    dest = Path(dest).resolve()
     with tarfile.open(archive) as t:
-        for m in t.getmembers():          # niente percorsi assoluti o con ".." negli archivi
-            if m.name.startswith("/") or ".." in Path(m.name).parts or m.issym() or m.islnk():
+        for m in t.getmembers():
+            if m.name.startswith("/") or ".." in Path(m.name).parts or m.islnk() or not (m.isfile() or m.isdir() or m.issym()):
                 raise ModelError(f"Archivio non valido: {m.name}")
-        t.extractall(dest)
+            if m.issym():
+                target = (dest / Path(m.name).parent / m.linkname).resolve()
+                if os.path.isabs(m.linkname) or not str(target).startswith(str(dest) + os.sep):
+                    raise ModelError(f"Collegamento non valido nell'archivio: {m.name}")
+        try:
+            t.extractall(dest, filter="data")
+        except TypeError:            # Python senza filtri di estrazione
+            t.extractall(dest)
 
 
 def ensure_models(dest, manifest, token="", progress=None, local_dir=None):
