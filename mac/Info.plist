@@ -2,15 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Omissis</string>
-  <key>CFBundleDisplayName</key><string>Omissis</string>
-  <key>CFBundleIdentifier</key><string>it.srh.omissis</string>
+  <key>CFBundleName</key><string>__NOME__</string>
+  <key>CFBundleDisplayName</key><string>__NOME__</string>
+  <key>CFBundleIdentifier</key><string>__BUNDLE_ID__</string>
   <key>CFBundleVersion</key><string>__VERSION__</string>
   <key>CFBundleShortVersionString</key><string>__VERSION__</string>
-  <key>CFBundleExecutable</key><string>Omissis</string>
+  <key>CFBundleExecutable</key><string>__NOME__</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
-  <key>LSUIElement</key><true/>
+  <key>LSUIElement</key><false/>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

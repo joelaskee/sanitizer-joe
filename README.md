@@ -76,3 +76,9 @@ Le scelte e due elenchi di eccezioni ("non anonimizzare mai", "anonimizza sempre
 possono esportare/importare come file. I modelli riconoscono sempre tutto: la scelta si applica dopo la fusione degli span,
 e se uno stesso testo ha piu' etichette basta che una sia attiva perche' venga mascherato. Togliere i dati art. 9 / art. 10
 chiede conferma. I risultati mostrano anche cio' che e' stato riconosciuto ma lasciato in chiaro per scelta.
+
+## Marchi (white label)
+`brands/<nome>/brand.json` (nome dell'app, bundle id, titolo, colore della fascia, logo o sigla, sigla nella barra dei menu)
+più `icon.png` (1024×1024). Costruzione: Actions → "App Mac" → Run workflow con `brand` = `srh` o `giachetti`
+(`gh workflow run "App Mac (Omissis.dmg)" -f version=1.0.0 -f brand=giachetti`). L'app compare nel Dock; un clic
+sull'icona con l'app gia' aperta riapre la pagina; si chiude dal Dock (Esci) o dalla sigla nella barra dei menu.

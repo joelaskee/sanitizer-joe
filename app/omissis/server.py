@@ -12,12 +12,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import categorie, core, schema
+from . import brand, categorie, core, schema
 from .extract import ExtractError, extract
 
 TTL = float(os.environ.get("OMISSIS_TTL_HOURS", "8")) * 3600
 MAX_SESSIONS = int(os.environ.get("OMISSIS_MAX_SESSIONS", "5000"))
 MAX_BYTES = 60 * 1024 * 1024
+BRAND = brand.load()
 STATE = {"srh": None, "sem": None, "status": "avvio", "cfg": {}}
 SESS = {}                      # sid -> {"vault": Vault, "ts": ultimo uso, "lock": Lock}
 SESS_LOCK = threading.Lock()
@@ -170,7 +171,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(403, {"errore": "host non ammesso"})
         if self.path == "/":
             page = (Path(__file__).parent / "ui.html").read_text(encoding="utf-8")
-            page = page.replace("__TOKEN__", self.token).replace("__TTL_H__", str(round(TTL / 3600, 1)).rstrip("0").rstrip("."))
+            page = brand.render(page, BRAND).replace("__TOKEN__", self.token).replace("__TTL_H__", str(round(TTL / 3600, 1)).rstrip("0").rstrip("."))
             return self._send(200, page.encode(), "text/html",
                               {"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
                                "X-Frame-Options": "DENY"})
@@ -213,7 +214,7 @@ class H(BaseHTTPRequestHandler):
     def sanitizza(self, raw):
         if STATE["cfg"].get("srh") and STATE["srh"] is None:
             # mai sanitizzare con le sole regex se i modelli sono previsti ma non ancora pronti (o in errore)
-            raise ValueError(f"Modelli SRH non pronti ({STATE['status']}): nessun documento elaborato. Riprova tra qualche secondo.")
+            raise ValueError(f"Modelli di riconoscimento non pronti ({STATE['status']}): nessun documento elaborato. Riprova tra qualche secondo.")
         text = text_from_request(self, raw)
         if not text.strip():
             raise ValueError("Nessun testo trovato nel documento.")

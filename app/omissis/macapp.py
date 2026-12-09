@@ -23,6 +23,22 @@ def start_server():
     return server
 
 
+def _dock_reopen(rumps):
+    """Clic sull'icona nel Dock con l'app gia' aperta: riapre la pagina (macOS non avvia una seconda copia)."""
+    try:
+        import objc
+        delegate = getattr(rumps.rumps, "NSApp", None)
+
+        def reopen(self, app, has_windows):
+            webbrowser.open(URL)
+            return True
+        if delegate is not None:
+            objc.classAddMethods(delegate, [objc.selector(reopen, selector=b"applicationShouldHandleReopen:hasVisibleWindows:",
+                                                          signature=b"Z@:@Z")])
+    except Exception as e:                # mai bloccare l'avvio per questo
+        print("riapertura dal Dock non disponibile:", e, flush=True)
+
+
 def main():
     if already_running():                 # gia' aperta: mostra solo la pagina
         webbrowser.open(URL)
@@ -35,11 +51,15 @@ def main():
         while True:
             time.sleep(3600)
 
+    from . import brand
+    b = brand.load()
+    _dock_reopen(rumps)
+
     class App(rumps.App):
         def __init__(self):
-            super().__init__("Omissis", title="Ω", quit_button=None)
+            super().__init__(b["nome"], title=b.get("sigla_menu") or "Ω", quit_button=None)
             self.stato = rumps.MenuItem("avvio…")
-            self.menu = [rumps.MenuItem("Apri Omissis", callback=lambda _: webbrowser.open(URL)), None, self.stato, None,
+            self.menu = [rumps.MenuItem("Apri " + b["nome"], callback=lambda _: webbrowser.open(URL)), None, self.stato, None,
                          rumps.MenuItem("Esci", callback=lambda _: rumps.quit_application())]
 
         @rumps.timer(2)
