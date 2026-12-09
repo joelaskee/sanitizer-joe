@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14          # Apple Silicon
+    runs-on: macos-latest      # Apple Silicon (arm64)
     timeout-minutes: 90
     env:
       VERSION: ${{ github.event.inputs.version || github.ref_name }}
