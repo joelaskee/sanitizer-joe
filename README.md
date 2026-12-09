@@ -79,6 +79,6 @@ chiede conferma. I risultati mostrano anche cio' che e' stato riconosciuto ma la
 
 ## Marchi (white label)
 `brands/<nome>/brand.json` (nome dell'app, bundle id, titolo, colore della fascia, logo o sigla, sigla nella barra dei menu)
-più `icon.png` (1024×1024). Costruzione: Actions → "App Mac" → Run workflow con `brand` = `srh` o `giachetti`
-(`gh workflow run "App Mac (Omissis.dmg)" -f version=1.0.0 -f brand=giachetti`). L'app compare nel Dock; un clic
+più `icon.png` (1024×1024). Costruzione: Actions → "App Mac" → Run workflow con `brand` = `srh` o `spock`
+(`gh workflow run "App Mac (Omissis.dmg)" -f version=1.0.0 -f brand=spock`). L'app compare nel Dock; un clic
 sull'icona con l'app gia' aperta riapre la pagina; si chiude dal Dock (Esci) o dalla sigla nella barra dei menu.
