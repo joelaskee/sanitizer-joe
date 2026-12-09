@@ -172,6 +172,8 @@ def cmd_eval(a):
         models = []
         for part in mp.split("+"):  # "A+B" = unione delle predizioni di due modelli
             m_ = GLiNER.from_pretrained(part)
+            if a.device == "cpu" or (a.device in ("auto", None) and not __import__("torch").cuda.is_available()):
+                m_ = m_.float()   # pesi fp16 (pack_models.py): su CPU si calcola in fp32
             if a.device and a.device != "auto":
                 m_.to(a.device)
             models.append(m_)

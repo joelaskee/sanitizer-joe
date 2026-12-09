@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--out", default="pack")
     ap.add_argument("--repo", required=True, help="owner/repo del repository privato dei modelli")
     ap.add_argument("--tag", default="v1")
+    ap.add_argument("--fp32", action="store_true", help="non convertire in fp16 (download doppio, nessuna approssimazione)")
     a = ap.parse_args()
 
     from gliner import GLiNER
@@ -42,9 +43,10 @@ def main():
     for m in a.models:
         name = Path(m).parent.name if Path(m).name == "final" else Path(m).name     # runs/srh-v0.2/final -> srh-v0.2
         dst = stage / "models" / name / "final"
-        print(f"== {m} -> {dst} (fp16)")
+        print(f"== {m} -> {dst} ({'fp32' if a.fp32 else 'fp16'})")
         g = GLiNER.from_pretrained(m)
-        g = g.half()
+        if not a.fp32:
+            g = g.half()
         g.save_pretrained(dst)
         names.append(name)
 
