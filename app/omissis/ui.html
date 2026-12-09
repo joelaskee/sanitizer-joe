@@ -21,11 +21,31 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.muted{color:#667;font-size:13px}
 .tag{font-size:11px;padding:1px 6px;border-radius:8px;background:#e6e8ee}
 .box{border:1px solid #e3e3e3;border-radius:8px;padding:10px 12px;margin-top:10px;background:#fafafa}
+.grp{border-top:1px solid #eee;padding:8px 0}.grp:first-child{border-top:0}
+.grp>label{font-weight:600;cursor:pointer}.grp .n{color:#667;font-weight:400;font-size:13px;margin-left:6px}
+.tog{background:none;color:#1f2a44;border:0;padding:0 6px;font-size:13px;text-decoration:underline;cursor:pointer}
+.cats{margin:6px 0 2px 26px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 18px}
+.cats label{font-size:14px;cursor:pointer}.cats small{display:block;color:#667;font-size:12px;margin-left:22px}
+.cats[hidden]{display:none}.grp>small{display:block;color:#667;font-size:12px;margin-left:26px}
+.cfgcols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cfgcols textarea{min-height:90px}
 </style></head><body>
 <header><b>Omissis · sanitizzazione privata e sovrana</b><span class="hr"><span id="stato">...</span><img class="logo" alt="Sesa Research Hub" src="data:image/png;base64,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"></span></header>
 <main>
 <div class="info row" style="justify-content:space-between"><span id="sess">Nessun lavoro in corso.</span>
 <button class="sec" id="nuovo">Nuovo lavoro</button></div>
+
+<div class="card"><div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Cosa anonimizzare</h2>
+<button class="sec" id="cfgtoggle">Modifica</button></div>
+<div class="muted" id="cfgsum">…</div>
+<div id="cfgpanel" hidden>
+<p class="muted">Di default Omissis anonimizza tutto ciò che riconosce. Togli la spunta a ciò che nel tuo lavoro non serve nascondere. Le scelte restano salvate in questo browser.</p>
+<div class="warn">Le categorie sono approssimative: escluderne una può lasciare in chiaro anche dati simili. Controlla sempre la tabella prima di inviare all'AI.</div>
+<div id="gruppi"></div>
+<div class="cfgcols"><div><h3>Non anonimizzare mai</h3><div class="muted">Un termine per riga, scritto come compare nei documenti (es. il nome del tuo studio).</div><textarea id="mai"></textarea></div>
+<div><h3>Anonimizza sempre</h3><div class="muted">Un termine per riga (es. codici cliente interni, nomi di progetto).</div><textarea id="sempre"></textarea></div></div>
+<div class="row"><button class="sec" id="cfgdef">Ripristina predefinite</button><button class="sec" id="cfgexp">Esporta impostazioni</button>
+<button class="sec" id="cfgimp">Importa impostazioni</button><input type="file" id="cfgfile" accept=".json" hidden><span id="cfgmsg" class="muted"></span></div>
+</div></div>
 
 <div class="card"><h2>1. Sanitizza</h2>
 <div class="drop" id="drop1">Trascina qui un file (PDF, Word, Excel, e-mail, testo) oppure clicca per sceglierlo</div>
@@ -34,7 +54,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px
 <textarea id="in1" placeholder="Incolla qui il testo da sanitizzare"></textarea>
 <div class="row"><button id="go">Sanitizza</button>
 <label class="muted"><input type="checkbox" id="qwen" checked> analisi di contesto (Qwen) se disponibile</label>
-<label class="muted"><input type="checkbox" id="strict"> modalità prudente: maschera tutte le date</label><span id="msg1"></span></div>
+<span id="msg1"></span></div>
 <div id="res" hidden>
 <div id="fughe" class="warn" hidden></div>
 <h3>Testo sanitizzato, da usare con l'AI</h3><textarea id="out" readonly></textarea>
@@ -44,6 +64,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px
 <button class="sec" id="dlschema">Scarica schema cifrato</button><span id="msgs"></span></div>
 <div class="muted">Lo schema contiene i dati veri, cifrati con la tua password: conservalo con cura, non caricarlo mai nell'AI. Senza password non si apre e non si può recuperare.</div></div>
 <h3>Cosa è stato mascherato (controllalo prima di inviare)</h3><div style="max-height:260px;overflow:auto"><table id="tab"></table></div>
+<div id="chiarobox" hidden><h3>Riconosciuti ma lasciati in chiaro per tua scelta</h3><div style="max-height:200px;overflow:auto"><table id="tabchiaro"></table></div></div>
 </div></div>
 
 <div class="card"><h2>2. Ripristina la risposta dell'AI</h2>
@@ -91,12 +112,12 @@ const base=n=>n.replace(/\.[^.]+$/,"");
 
 $("nuovo").onclick=async()=>{if(S){try{await post("api/sessione/chiudi",JSON.stringify({sessione:S.sid}),{})}catch(e){}}
  S=null;store.clear();showSess();$("res").hidden=true;$("rres").hidden=true;["in1","in2","out","rout","pw1","pw1b","pw2"].forEach(i=>$(i).value="");
- f1=f2=null;$("schemafile").value="";$("file1").value="";$("file2").value="";$("drop1").textContent=DROP_TXT.drop1;$("drop2").textContent=DROP_TXT.drop2;$("tab").innerHTML="";$("msg1").textContent=$("msg2").textContent=$("msgs").textContent=""};
+ f1=f2=null;$("schemafile").value="";$("file1").value="";$("file2").value="";$("drop1").textContent=DROP_TXT.drop1;$("drop2").textContent=DROP_TXT.drop2;$("tab").innerHTML="";$("chiarobox").hidden=true;$("msg1").textContent=$("msg2").textContent=$("msgs").textContent=""};
 
 $("go").onclick=async()=>{
  if(!f1&&!$("in1").value.trim()){$("msg1").innerHTML='<span class="err">Scegli un file o incolla un testo</span>';return}
  $("go").disabled=true;$("msg1").textContent="Elaborazione...";
- try{const h={"X-Qwen":$("qwen").checked?"1":"0","X-Date-Strict":$("strict").checked?"1":"0"};if(S)h["X-Sessione"]=S.sid;let body;
+ try{const h={"X-Qwen":$("qwen").checked?"1":"0","X-Config":cfgHeader()};if(S)h["X-Sessione"]=S.sid;let body;
   if(f1){h["X-Filename"]=encodeURIComponent(f1.name);body=f1;lastName=base(f1.name)}else{body=$("in1").value;lastName="testo"}
   const j=await post("api/sanitizza",body,h);setSess(j.sessione,j.scade);
   $("res").hidden=false;$("out").value=j.testo;$("msg1").textContent="";
@@ -104,6 +125,8 @@ $("go").onclick=async()=>{
   const w=[];if(!j.livelli.srh)w.push("<b>Attenzione:</b> modelli SRH non attivi, sono state applicate solo le regole (codici, IBAN, e-mail…): nomi, indirizzi e dati sanitari NON sono stati cercati.");
   if(j.fughe.length)w.push("<b>Attenzione, possibili fughe:</b> "+j.fughe.map(esc).join(", "));
   $("fughe").hidden=!w.length;$("fughe").innerHTML=w.join("<br>");
+  $("chiarobox").hidden=!(j.in_chiaro||[]).length;
+  $("tabchiaro").innerHTML="<tr><th>Tipo</th><th>Testo</th></tr>"+(j.in_chiaro||[]).map(e=>`<tr><td>${esc(e.label)}</td><td>${esc(e.testo)}</td></tr>`).join("");
   $("tab").innerHTML="<tr><th>Tipo</th><th>Livello</th><th>Punteggio</th><th>Testo originale</th></tr>"+j.entita.map(e=>`<tr><td>${esc(e.label)}</td><td><span class="tag">${esc(e.fonte)}</span></td><td>${e.score}</td><td>${esc(e.testo)}</td></tr>`).join("");
  }catch(e){$("msg1").innerHTML='<span class="err">'+esc(e.message)+'</span>'}
  $("go").disabled=false};
@@ -130,4 +153,51 @@ $("rest").onclick=async()=>{
   $("orf").hidden=!j.orfani.length;if(j.orfani.length)$("orf").innerHTML="Segnaposto non presenti nello schema: "+j.orfani.map(esc).join(", ");
  }catch(e){if(/scadut/i.test(e.message)){S=null;store.clear();showSess()}$("msg2").innerHTML='<span class="err">'+esc(e.message)+'</span>'}
  $("rest").disabled=false};
+
+// ---------------- configurazione: categorie ed eccezioni (salvate solo in questo browser)
+let CAT=null,CFG={selezionate:null,mai:[],sempre:[]};
+const CFG_KEY="omissis_cfg";
+try{const c=JSON.parse(localStorage.getItem(CFG_KEY)||"null");if(c)CFG=Object.assign(CFG,c)}catch(e){}
+const lines=t=>t.split("\n").map(x=>x.trim()).filter(Boolean);
+function cfgSave(){CFG.mai=lines($("mai").value);CFG.sempre=lines($("sempre").value);
+ try{localStorage.setItem(CFG_KEY,JSON.stringify(CFG))}catch(e){}cfgSummary();$("cfgmsg").textContent="Impostazioni salvate"}
+function cfgHeader(){return encodeURIComponent(JSON.stringify({selezionate:CFG.selezionate,mai:CFG.mai,sempre:CFG.sempre}))}
+function nameOf(id){for(const g of CAT.gruppi)for(const c of g.categorie)if(c.id===id)return c.nome;return id}
+function cfgSummary(){if(!CAT)return;const all=CAT.gruppi.flatMap(g=>g.categorie.map(c=>c.id)),sel=new Set(CFG.selezionate);
+ const off=all.filter(c=>!sel.has(c)&&c!=="DATE_TUTTE");
+ let t="Anonimizza "+all.filter(c=>sel.has(c)).length+" categorie su "+all.length;
+ if(sel.has("DATE_TUTTE"))t+=" · modalità prudente sulle date attiva";
+ if(off.length)t+=" · disattivate: "+off.map(nameOf).join(", ");
+ const ne=CFG.mai.length+CFG.sempre.length;if(ne)t+=" · "+ne+" eccezioni";
+ $("cfgsum").textContent=t}
+function renderCfg(){const sel=new Set(CFG.selezionate);$("gruppi").innerHTML="";
+ CAT.gruppi.forEach(g=>{const d=document.createElement("div");d.className="grp";
+  const ids=g.categorie.map(c=>c.id),on=ids.filter(i=>sel.has(i)).length;
+  d.innerHTML=`<label><input type="checkbox" data-g="${g.id}"> ${esc(g.nome)}</label><span class="n">${on}/${ids.length}</span>`+
+   (ids.length>1?`<button class="tog">dettaglio</button>`:`<small>${esc(g.categorie[0].esempi.length?"es. "+g.categorie[0].esempi.join(", "):g.categorie[0].descrizione)}</small>`)+
+   `<div class="cats" hidden>`+g.categorie.map(c=>`<label title="${esc(c.descrizione)}"><input type="checkbox" data-c="${c.id}" ${sel.has(c.id)?"checked":""}> ${esc(c.nome)}<small>${esc(c.esempi.length?"es. "+c.esempi.join(", "):c.descrizione)}</small></label>`).join("")+`</div>`;
+  const gb=d.querySelector("[data-g]");gb.checked=on===ids.length;gb.indeterminate=on>0&&on<ids.length;
+  gb.onchange=()=>{if(!gb.checked&&g.sensibile&&!confirm("Stai togliendo \""+g.nome+"\": questi sono i dati più delicati (salute, sindacato, opinioni, procedimenti…). Se li escludi, arriveranno in chiaro all'AI. Vuoi continuare?")){gb.checked=true;return}
+   ids.forEach(i=>gb.checked?sel.add(i):sel.delete(i));CFG.selezionate=[...sel];cfgSave();renderCfg()};
+  d.querySelectorAll("[data-c]").forEach(cb=>cb.onchange=()=>{const i=cb.dataset.c;
+   if(!cb.checked&&g.sensibile&&!confirm("Escludere \""+nameOf(i)+"\"? Questi dati arriveranno in chiaro all'AI.")){cb.checked=true;return}
+   cb.checked?sel.add(i):sel.delete(i);CFG.selezionate=[...sel];cfgSave();renderCfg()});
+  const t=d.querySelector(".tog");if(t)t.onclick=()=>{const c=d.querySelector(".cats");c.hidden=!c.hidden;t.textContent=c.hidden?"dettaglio":"chiudi"};
+  $("gruppi").appendChild(d)})}
+async function loadCat(){try{CAT=await (await fetch("api/categorie")).json()}catch(e){$("cfgsum").textContent="Impostazioni non disponibili";return}
+ const known=new Set(CAT.gruppi.flatMap(g=>g.categorie.map(c=>c.id)));
+ if(!Array.isArray(CFG.selezionate))CFG.selezionate=[...CAT.predefinite];
+ CFG.selezionate=CFG.selezionate.filter(c=>known.has(c));
+ $("mai").value=(CFG.mai||[]).join("\n");$("sempre").value=(CFG.sempre||[]).join("\n");renderCfg();cfgSummary()}
+loadCat();
+$("cfgtoggle").onclick=()=>{const p=$("cfgpanel");p.hidden=!p.hidden;$("cfgtoggle").textContent=p.hidden?"Modifica":"Chiudi"};
+$("mai").onchange=cfgSave;$("sempre").onchange=cfgSave;
+$("cfgdef").onclick=()=>{if(!confirm("Tornare alle impostazioni predefinite (tutto anonimizzato, nessuna eccezione)?"))return;
+ CFG={selezionate:[...CAT.predefinite],mai:[],sempre:[]};$("mai").value="";$("sempre").value="";cfgSave();renderCfg()};
+$("cfgexp").onclick=()=>dl(new Blob([JSON.stringify({formato:"omissis-impostazioni",v:1,...CFG},null,1)],{type:"application/json"}),"omissis-impostazioni.json");
+$("cfgimp").onclick=()=>$("cfgfile").click();
+$("cfgfile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ try{const c=JSON.parse(await f.text());if(c.formato!=="omissis-impostazioni")throw 0;
+  CFG={selezionate:c.selezionate,mai:c.mai||[],sempre:c.sempre||[]};await loadCat();cfgSave();$("cfgmsg").textContent="Impostazioni importate"}
+ catch(_){$("cfgmsg").innerHTML='<span class="err">File di impostazioni non valido</span>'}};
 </script></body></html>

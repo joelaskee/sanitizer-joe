@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import core, schema
+from . import categorie, core, schema
 from .extract import ExtractError, extract
 
 TTL = float(os.environ.get("OMISSIS_TTL_HOURS", "8")) * 3600
@@ -113,6 +113,24 @@ def load_models(cfg):
         STATE["status"] = f"errore nel caricamento dei modelli: {e}"
 
 
+def read_config(header):
+    """Configurazione inviata dalla pagina (salvata nel browser dell'utente): categorie attive ed eccezioni."""
+    if not header:
+        return {}
+    try:
+        c = json.loads(unquote(header))
+    except ValueError:
+        raise ValueError("Configurazione non valida: ripristina le impostazioni predefinite.")
+    note = set(categorie.tutte())
+    out = {}
+    if isinstance(c.get("selezionate"), list):
+        out["selezionate"] = [x for x in c["selezionate"] if x in note]
+    for k in ("mai", "sempre"):
+        if isinstance(c.get(k), list):
+            out[k] = [str(x)[:200] for x in c[k][:500] if str(x).strip()]
+    return out
+
+
 def text_from_request(handler, raw):
     fname = handler.headers.get("X-Filename")
     if not fname:
@@ -156,6 +174,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, page.encode(), "text/html",
                               {"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
                                "X-Frame-Options": "DENY"})
+        if self.path == "/api/categorie":
+            return self._send(200, categorie.catalogo(STATE["cfg"].get("tax", "")))
         if self.path == "/api/stato":
             return self._send(200, {"stato": STATE["status"], "srh": bool(STATE["srh"]), "qwen": bool(STATE["sem"]),
                                     "sessioni": len(SESS), "ttl_ore": TTL / 3600})
@@ -203,13 +223,20 @@ class H(BaseHTTPRequestHandler):
             sid = new_session()
             s = get_session(sid)
         use_sem = self.headers.get("X-Qwen", "1") != "0"
-        strict = self.headers.get("X-Date-Strict") == "1"
+        cfg = read_config(self.headers.get("X-Config"))
+        sel = cfg.get("selezionate")
+        art = {c for g in categorie.GRUPPI if g[0] in categorie.SENSIBILI for c in g[2]}
+        if sel is not None and not (set(sel) & art):
+            use_sem = False                       # niente art. 9/10 da cercare: Qwen non serve
         with s["lock"]:
-            out, spans, leaks = core.sanitize(text, s["vault"], None, STATE["sem"] if use_sem else None,
-                                              frozenset({"IMPORTO"}), STATE["srh"], strict)
-        log(f"sanitizzazione: {len(text)} caratteri, {len(spans)} elementi")
+            out, spans, leaks, chiaro = core.sanitize(text, s["vault"], None, STATE["sem"] if use_sem else None,
+                                                      frozenset({"IMPORTO"}), STATE["srh"], False, cfg, True)
+        log(f"sanitizzazione: {len(text)} caratteri, {len(spans)} elementi, {len(chiaro)} lasciati in chiaro per scelta")
         ents = [{"label": x.label, "fonte": x.source, "score": round(x.score, 2), "testo": text[x.start:x.end]} for x in spans]
+        nome = lambda x: categorie.NOMI.get(next(iter(sorted(x.cats))), x.label) if x.cats else x.label
+        chiaro_out = [{"label": nome(x), "testo": text[x.start:x.end]} for x in chiaro]
         return self._send(200, {"sessione": sid, "scade": expires(sid), "testo": out, "entita": ents, "fughe": leaks,
+                                "in_chiaro": chiaro_out,
                                 "livelli": {"srh": STATE["srh"] is not None, "qwen": bool(use_sem and STATE["sem"])}})
 
     # --- 2. ripristino: serve una sessione valida (eventualmente ricreata da uno schema)
@@ -277,6 +304,10 @@ def main(argv=None):
         except OSError:
             pass
     H.token, H.port = tok, a.port
+    try:
+        categorie.controlla(a.tax)
+    except Exception as e:
+        log(f"attenzione: {e}")
     threading.Thread(target=load_models, args=(STATE["cfg"],), daemon=True).start()
     threading.Thread(target=purger, daemon=True).start()
     if not a.srh and not a.models_manifest:

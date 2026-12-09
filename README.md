@@ -69,3 +69,10 @@ primo avvio dal rilascio privato `omissis-models` (token in sola lettura dal seg
 `~/Library/Application Support/Omissis/models`. Avvio: Actions → "App Mac" → Run workflow, oppure un tag `app-v1.0.0`.
 Log dell'app: `~/Library/Logs/Omissis.log`. L'app ha una firma ad hoc: senza firma Apple Developer, al primo avvio
 macOS chiede conferma (Impostazioni di Sistema → Privacy e sicurezza → Apri comunque).
+
+## Cosa anonimizzare (scheda di configurazione)
+Nella pagina, "Cosa anonimizzare" → Modifica: 38 categorie in 13 gruppi, tutte attive di default tranne "Tutte le date".
+Le scelte e due elenchi di eccezioni ("non anonimizzare mai", "anonimizza sempre") restano nel browser dell'utente e si
+possono esportare/importare come file. I modelli riconoscono sempre tutto: la scelta si applica dopo la fusione degli span,
+e se uno stesso testo ha piu' etichette basta che una sia attiva perche' venga mascherato. Togliere i dati art. 9 / art. 10
+chiede conferma. I risultati mostrano anche cio' che e' stato riconosciuto ma lasciato in chiaro per scelta.

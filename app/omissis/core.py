@@ -27,6 +27,7 @@ import argparse, json, os, re, sys, urllib.error, urllib.request
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+from .categorie import categorie_di, SEMPRE_ATTIVE
 
 
 # ------------------------------------------------------------------ checksum
@@ -65,6 +66,7 @@ class Span:
     label: str
     source: str = "ner"      # regex | ner | semantic
     score: float = 1.0
+    cats: frozenset = frozenset()   # categorie della tassonomia attribuite da tutti i rilevatori (vedi categorie.py)
 
 
 PRIORITY = {"regex": 3, "semantic": 2, "srh": 1, "ner": 0}
@@ -172,14 +174,12 @@ def srh_detector(models, tax_path, threshold=0.4, profile="fiscale", device="aut
             sub = text[off:chunk[-1][1]]
             for g in loaded:
                 for e in g.predict_entities(sub, labels, threshold=threshold, flat_ner=True):
-                    cid = inv[e["label"]]
-                    if action[cid] != "maschera":
-                        continue
+                    cid = inv[e["label"]]      # nessun filtro qui: la scelta delle categorie si applica dopo la fusione
                     key = (e["start"] + off, e["end"] + off, cid)
                     if key in seen:
                         continue
                     seen.add(key)
-                    spans.append(Span(key[0], key[1], SRH_MAP.get(cid, cid), "srh", float(e["score"])))
+                    spans.append(Span(key[0], key[1], SRH_MAP.get(cid, cid), "srh", float(e["score"]), frozenset({cid})))
             if i + window >= len(toks):
                 break
         return spans
@@ -269,7 +269,8 @@ def clean_spans(text, spans):
     for sp in spans:
         if sp.label.upper() in SKIP_LABELS:
             continue
-        sp = Span(sp.start, sp.end, sp.label if sp.source == "srh" else canon(sp.label), sp.source, sp.score)
+        lab = sp.label if sp.source == "srh" else canon(sp.label)
+        sp = Span(sp.start, sp.end, lab, sp.source, sp.score, sp.cats or categorie_di(lab))
         s, e = sp.start, sp.end
         if sp.source != "regex":
             while s > 0 and text[s - 1].isalnum():          # allinea ai confini di parola
@@ -307,7 +308,7 @@ def clean_spans(text, spans):
                 continue
             if sp.label == "DATA" and (RE_YEAR.match(frag) or "imposta" in frag.casefold() or frag.casefold().startswith("periodo")):
                 continue
-        out.append(Span(s, e, sp.label, sp.source, sp.score))
+        out.append(Span(s, e, sp.label, sp.source, sp.score, sp.cats))
 
     out.sort(key=lambda x: (x.start, -x.end))
     merged = []
@@ -318,6 +319,7 @@ def clean_spans(text, spans):
             adjacent = (not overlap and sp.label == cur.label and sp.label in MERGE_LABELS
                         and text[cur.end:sp.start].strip() == "" and sp.start - cur.end <= 1)
             if overlap or adjacent:
+                cur.cats = cur.cats | sp.cats          # in dubbio maschera: si conservano tutte le etichette
                 if PRIORITY[sp.source] > PRIORITY[cur.source]:
                     cur.label, cur.source = sp.label, sp.source
                 elif PRIORITY[sp.source] == PRIORITY[cur.source] and (sp.end - sp.start) > (cur.end - cur.start):
@@ -459,7 +461,7 @@ def propagate_persone(text, spans):
     for m in re.finditer(r"\w+", text):
         w = m.group()
         if w.casefold() in toks and (w[0].isupper() or len(w) >= 5) and not any(sp.start <= m.start() and m.end() <= sp.end for sp in spans):
-            new.append(Span(m.start(), m.end(), "PERSONA", "srh", 0.5))
+            new.append(Span(m.start(), m.end(), "PERSONA", "srh", 0.5, frozenset({"PERSONA"})))
     return clean_spans(text, spans + new) if new else spans
 
 
@@ -507,7 +509,7 @@ def propagate_values(text, spans):
         for pat in pats:
             for m in re.finditer(pat, text, re.I):
                 if not covered(m.start(), m.end()):
-                    new.append(Span(m.start(), m.end(), sp.label, "srh", 0.5))
+                    new.append(Span(m.start(), m.end(), sp.label, "srh", 0.5, sp.cats))
     return clean_spans(text, spans + new) if new else spans
 
 
@@ -515,18 +517,61 @@ def propagate_values(text, spans):
 RE_FULLDATE = re.compile(r"(?<!\d)(?:\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}|\d{4}-\d{1,2}-\d{1,2})(?!\d)|(?<!\d)\d{1,2}\s+(?:" + "|".join(MESI) + r")\s+\d{4}", re.I)
 
 
-def sanitize(text, vault, ner=None, semantic=None, keep=frozenset({"IMPORTO"}), srh=None, strict_dates=False):
+def _norm(t):
+    return re.sub(r"\s+", " ", t).strip(" .,;:()[]\"'").casefold()
+
+
+def select_spans(text, spans, selected=None, mai=()):
+    """Separa gli span da mascherare da quelli lasciati in chiaro per scelta (categorie spente o elenco 'mai')."""
+    mai = {_norm(m) for m in mai if _norm(m)}
+    keep, chiaro = [], []
+    for sp in spans:
+        cats = sp.cats or categorie_di(sp.label)
+        if _norm(text[sp.start:sp.end]) in mai:
+            chiaro.append(sp); continue
+        if selected is None or cats & SEMPRE_ATTIVE or cats & selected:
+            keep.append(sp)
+        else:
+            chiaro.append(sp)
+    return keep, chiaro
+
+
+def sempre_spans(text, sempre=()):
+    out = []
+    for term in sempre:
+        term = term.strip()
+        if len(term) < 2:
+            continue
+        for m in re.finditer(r"(?<!\w)" + re.escape(term) + r"(?!\w)", text, re.I):
+            out.append(Span(m.start(), m.end(), "TERMINE_UTENTE", "regex", 1.0, frozenset({"TERMINE_UTENTE"})))
+    return out
+
+
+def sanitize(text, vault, ner=None, semantic=None, keep=frozenset({"IMPORTO"}), srh=None, strict_dates=False,
+             config=None, return_chiaro=False):
+    """config: {"selezionate": [id categorie] (None = tutte), "mai": [termini], "sempre": [termini]}"""
+    config = config or {}
+    sel = config.get("selezionate")
+    selected = None if sel is None else frozenset(sel)
+    if selected is not None and "DATE_TUTTE" in selected:
+        strict_dates = True
     spans = regex_spans(text)
-    if strict_dates:        # modalita' prudente: ogni data completa e' mascherata (rilascio, scadenza, atti...)
+    if strict_dates:        # modalita' prudente: ogni data completa e' mascherata (rilascio, scadenze, atti...)
         spans += [Span(m.start(), m.end(), "DATA", "regex") for m in RE_FULLDATE.finditer(text)]
+    spans += sempre_spans(text, config.get("sempre", ()))
     if ner:
         spans += ner(text)
     if srh:
         spans += srh(text)
     if semantic:
         spans += semantic(text)
-    spans = propagate_values(text, propagate_persone(text, clean_spans(text, spans)))
+    spans, chiaro = select_spans(text, clean_spans(text, spans), selected, config.get("mai", ()))
+    spans = propagate_values(text, propagate_persone(text, spans))
+    mai = {_norm(m) for m in config.get("mai", ()) if _norm(m)}
+    spans = [sp for sp in spans if _norm(text[sp.start:sp.end]) not in mai]
     out = anonymize(text, spans, vault, keep)
+    if return_chiaro:
+        return out, spans, leak_check(out, vault), chiaro
     return out, spans, leak_check(out, vault)
 
 
