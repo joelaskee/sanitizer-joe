@@ -1,0 +1,78 @@
+name: App Mac (Omissis.dmg)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versione dell'app (es. 1.0.0)"
+        required: true
+        default: "1.0.0"
+  push:
+    tags: ["app-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14          # Apple Silicon
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ github.event.inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python autonomo (python-build-standalone 3.12, arm64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pyd
+          gh release download --repo astral-sh/python-build-standalone \
+            --pattern 'cpython-3.12*-aarch64-apple-darwin-install_only.tar.gz' --dir pyd
+          ls -l pyd
+          echo "PYTGZ=$(ls pyd/*.tar.gz | head -1)" >> "$GITHUB_ENV"
+
+      - name: Token di download dei modelli (segreto)
+        env:
+          TOKEN: ${{ secrets.OMISSIS_MODELS_TOKEN }}
+        run: |
+          test -n "$TOKEN" || { echo "Segreto OMISSIS_MODELS_TOKEN mancante"; exit 1; }
+          printf '%s' "$TOKEN" > app/omissis/models_token
+
+      - name: Costruzione di Omissis.app e del dmg
+        run: |
+          V="${VERSION#app-v}"
+          echo "V=$V" >> "$GITHUB_ENV"
+          mac/build_mac.sh "$PYTGZ" "$V"
+
+      - name: Prova completa (download modelli, sanitizzazione, ripristino)
+        run: |
+          R="$PWD/dist/Omissis.app/Contents/Resources"
+          cd "$R/app"
+          "$R/python/bin/python3" -m omissis --models-manifest omissis/models.json \
+             --tax tassonomia_studi_professionali_v0.1.yaml --device cpu --port 8799 --no-browser > /tmp/omissis.log 2>&1 &
+          for i in $(seq 1 180); do
+            S=$(curl -s http://127.0.0.1:8799/api/stato || true); echo "$S"
+            echo "$S" | grep -q '"stato": "pronto"' && break
+            echo "$S" | grep -q 'errore' && { cat /tmp/omissis.log; exit 1; }
+            sleep 5
+          done
+          echo "$S" | grep -q '"srh": true' || { cat /tmp/omissis.log; exit 1; }
+          TOK=$(cat ~/.omissis/token)
+          OUT=$(curl -s -X POST http://127.0.0.1:8799/api/sanitizza -H "X-Token: $TOK" \
+                --data "Il sig. Mario Rossi, nato a Lucca il 12/03/1971, CF RSSMRA71C12E715S, ha la tessera FIOM.")
+          echo "$OUT" | head -c 600; echo
+          echo "$OUT" | "$R/python/bin/python3" -c "import sys,json; t=json.load(sys.stdin)['testo']; print(t); assert 'Mario Rossi' not in t and 'FIOM' not in t and 'RSSMRA' not in t, 'dati in chiaro'"
+
+      - name: Pacchetto scaricabile (Actions → questa esecuzione → Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Omissis-${{ env.V }}
+          path: dist/Omissis-*.dmg
+          retention-days: 30
+
+      - name: Rilascio (solo per i tag app-v*)
+        if: startsWith(github.ref, 'refs/tags/app-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/Omissis-*.dmg --title "Omissis $V" --notes "App per Mac (Apple Silicon)."

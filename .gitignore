@@ -15,3 +15,6 @@ omissis.env
 vaults/
 .omissis/
 .DS_Store
+
+# token dei modelli: inserito solo al momento della costruzione
+app/omissis/models_token

@@ -61,3 +61,11 @@ di `srh-v0.2` e `srh-v0.3` con soglia 0.4: dettagli e comandi in [`training/READ
 - Categorie di contesto (penale, contenzioso, debiti, riservato aziendale) ancora deboli senza Qwen.
 - L'output è testo semplice: l'impaginazione dell'originale si perde.
 - Licenza del repository da definire (il modello di base è Apache 2.0).
+
+## App per Mac (Omissis.dmg)
+Costruita da GitHub Actions su un Mac Apple Silicon (`.github/workflows/mac-app.yml`, script `mac/build_mac.sh`):
+Python autonomo dentro l'app, icona nella barra dei menu, pagina nel browser su 127.0.0.1. I modelli SRH si scaricano al
+primo avvio dal rilascio privato `omissis-models` (token in sola lettura dal segreto `OMISSIS_MODELS_TOKEN`) e restano in
+`~/Library/Application Support/Omissis/models`. Avvio: Actions → "App Mac" → Run workflow, oppure un tag `app-v1.0.0`.
+Log dell'app: `~/Library/Logs/Omissis.log`. L'app ha una firma ad hoc: senza firma Apple Developer, al primo avvio
+macOS chiede conferma (Impostazioni di Sistema → Privacy e sicurezza → Apri comunque).
